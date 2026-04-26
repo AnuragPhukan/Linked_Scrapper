@@ -102,3 +102,5 @@ Most LinkedIn profiles do not expose emails or phones in their public summary.
 When a snippet does contain one (rare but it happens — personal sites, GitHub
 links, etc.) it is captured into `contact_hints`. The cleanest outreach path
 remains a LinkedIn connection request or InMail.
+
+# Linked_Scrapper
