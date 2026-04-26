@@ -75,23 +75,68 @@ def _heuristic_languages(name: str, location: str, snippet: str) -> list[str]:
     return sorted(languages)
 
 
-def _heuristic_score(role: str, skills: str, snippet: str, headline: str) -> tuple[int, str]:
-    text = f"{headline} {snippet}".lower()
-    score = 30
+def _split_terms(value: str) -> list[str]:
+    return [term.strip().lower() for term in re.split(r"[,/;]+", value or "") if term.strip()]
+
+
+def _heuristic_score(
+    role: str,
+    languages_wanted: str,
+    target_location: str,
+    skills: str,
+    seniority_wanted: str,
+    name: str,
+    candidate_location: str,
+    snippet: str,
+    headline: str,
+) -> tuple[int, str]:
+    text = f"{name} {headline} {candidate_location} {snippet}".lower()
+    score = 20
     reasons = []
     role_tokens = [t for t in re.split(r"\W+", role.lower()) if len(t) > 2]
     matched_role = sum(1 for t in role_tokens if t in text)
     if role_tokens:
-        score += int(40 * matched_role / len(role_tokens))
+        score += int(30 * matched_role / len(role_tokens))
         if matched_role:
             reasons.append(f"matched {matched_role}/{len(role_tokens)} role keywords")
     if skills:
-        skill_tokens = [s.strip().lower() for s in skills.split(",") if s.strip()]
+        skill_tokens = _split_terms(skills)
         matched_skills = sum(1 for s in skill_tokens if s in text)
         if skill_tokens:
             score += int(25 * matched_skills / len(skill_tokens))
             if matched_skills:
                 reasons.append(f"matched {matched_skills}/{len(skill_tokens)} skills")
+
+    if seniority_wanted:
+        seniority = _guess_seniority(headline)
+        wanted = seniority_wanted.strip().lower()
+        if seniority.lower() == wanted or wanted in text:
+            score += 10
+            reasons.append(f"matched {seniority_wanted} seniority")
+
+    language_terms = _split_terms(languages_wanted)
+    if language_terms:
+        detected_languages = [lang.lower() for lang in _heuristic_languages(name, candidate_location, snippet)]
+        matched_languages = sum(1 for lang in language_terms if lang in detected_languages or lang in text)
+        score += int(10 * matched_languages / len(language_terms))
+        if matched_languages:
+            reasons.append(f"matched {matched_languages}/{len(language_terms)} desired languages")
+
+    location_terms = [t for t in re.split(r"\W+", target_location.lower()) if len(t) > 2]
+    if location_terms:
+        matched_location = sum(1 for term in location_terms if term in text)
+        score += int(10 * matched_location / len(location_terms))
+        if matched_location:
+            reasons.append(f"matched target location signal")
+
+    sparse_public_profile = (
+        "did not expose public page metadata" in snippet.lower()
+        or (not headline.strip() and len(snippet.strip()) < 80)
+    )
+    if sparse_public_profile:
+        score = min(score, 45)
+        reasons.append("limited public LinkedIn metadata")
+
     score = max(0, min(100, score))
     if not reasons:
         reasons.append("limited signal in snippet")
@@ -113,13 +158,26 @@ def _extract_contacts(text: str) -> str:
 
 def heuristic_analyze(
     role: str,
+    languages_wanted: str,
+    target_location: str,
     skills: str,
+    seniority_wanted: str,
     name: str,
     headline: str,
     location: str,
     snippet: str,
 ) -> Analysis:
-    score, reasoning = _heuristic_score(role, skills, snippet, headline)
+    score, reasoning = _heuristic_score(
+        role,
+        languages_wanted,
+        target_location,
+        skills,
+        seniority_wanted,
+        name,
+        location,
+        snippet,
+        headline,
+    )
     return Analysis(
         fit_score=score,
         fit_reasoning=reasoning,
@@ -180,6 +238,7 @@ def _guess_tags(headline: str, snippet: str) -> list[str]:
 def _build_user_prompt(
     role: str,
     languages_wanted: str,
+    target_location: str,
     skills: str,
     seniority_wanted: str,
     name: str,
@@ -189,6 +248,7 @@ def _build_user_prompt(
 ) -> str:
     return f"""TARGET ROLE: {role}
 DESIRED LANGUAGES: {languages_wanted or '(any)'}
+DESIRED LOCATION: {target_location or '(any)'}
 DESIRED SKILLS: {skills or '(any)'}
 DESIRED SENIORITY: {seniority_wanted or '(any)'}
 
@@ -228,6 +288,7 @@ def gemini_analyze(
     model: str,
     role: str,
     languages_wanted: str,
+    target_location: str,
     skills: str,
     seniority_wanted: str,
     name: str,
@@ -239,7 +300,7 @@ def gemini_analyze(
     if not api_key:
         return None
     user_msg = _build_user_prompt(
-        role, languages_wanted, skills, seniority_wanted,
+        role, languages_wanted, target_location, skills, seniority_wanted,
         name, headline, location, snippet,
     )
     url = (
@@ -275,6 +336,7 @@ def claude_analyze(
     model: str,
     role: str,
     languages_wanted: str,
+    target_location: str,
     skills: str,
     seniority_wanted: str,
     name: str,
@@ -290,7 +352,7 @@ def claude_analyze(
 
     client = Anthropic(api_key=api_key)
     user_msg = _build_user_prompt(
-        role, languages_wanted, skills, seniority_wanted,
+        role, languages_wanted, target_location, skills, seniority_wanted,
         name, headline, location, snippet,
     )
     try:
@@ -326,6 +388,7 @@ def analyze(
     anthropic_model: str = "claude-haiku-4-5-20251001",
     role: str,
     languages_wanted: str,
+    target_location: str,
     skills: str,
     seniority_wanted: str,
     name: str,
@@ -336,16 +399,26 @@ def analyze(
     chosen = _resolve_provider(provider, google_api_key, anthropic_api_key)
     if chosen == "gemini" and google_api_key:
         result = gemini_analyze(
-            google_api_key, gemini_model, role, languages_wanted, skills,
+            google_api_key, gemini_model, role, languages_wanted, target_location, skills,
             seniority_wanted, name, headline, location, snippet,
         )
         if result is not None:
             return result
     elif chosen == "claude" and anthropic_api_key:
         result = claude_analyze(
-            anthropic_api_key, anthropic_model, role, languages_wanted, skills,
+            anthropic_api_key, anthropic_model, role, languages_wanted, target_location, skills,
             seniority_wanted, name, headline, location, snippet,
         )
         if result is not None:
             return result
-    return heuristic_analyze(role, skills, name, headline, location, snippet)
+    return heuristic_analyze(
+        role,
+        languages_wanted,
+        target_location,
+        skills,
+        seniority_wanted,
+        name,
+        headline,
+        location,
+        snippet,
+    )

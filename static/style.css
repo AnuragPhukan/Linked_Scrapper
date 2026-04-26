@@ -56,7 +56,7 @@
   to   { background-position: 24px 0; }
 }
 @keyframes card-in {
-  from { opacity: 0; transform: translateY(10px); }
+  from { opacity: 0; transform: translateY(16px); }
   to   { opacity: 1; transform: translateY(0); }
 }
 
@@ -236,7 +236,7 @@ main {
 .candidate-card {
   transition: transform var(--fast) var(--ease-out),
               box-shadow var(--fast) var(--ease-out);
-  animation: card-in var(--mid) var(--ease-out) both;
+  animation: card-in 640ms var(--ease-out) both;
 }
 .candidate-card:hover {
   transform: translateY(-2px);
@@ -286,16 +286,15 @@ main {
   color: var(--ink) !important;
 }
 
-/* ── card stagger ── */
-.col-md-6:nth-child(1) .candidate-card,
-.col-xl-4:nth-child(1) .candidate-card { animation-delay:   0ms; }
-.col-md-6:nth-child(2) .candidate-card,
-.col-xl-4:nth-child(2) .candidate-card { animation-delay:  70ms; }
-.col-md-6:nth-child(3) .candidate-card,
-.col-xl-4:nth-child(3) .candidate-card { animation-delay: 140ms; }
-.col-md-6:nth-child(4) .candidate-card { animation-delay: 210ms; }
-.col-md-6:nth-child(5) .candidate-card { animation-delay: 280ms; }
-.col-md-6:nth-child(6) .candidate-card { animation-delay: 350ms; }
+/* Server-rendered cards (already-completed searches) get a gentle stagger
+   on initial page load; live-revealed cards from the JS queue use 0ms
+   animation-delay and rely on the queue's setTimeout cadence instead. */
+#cards > :nth-child(1) .candidate-card { animation-delay:   0ms; }
+#cards > :nth-child(2) .candidate-card { animation-delay:  90ms; }
+#cards > :nth-child(3) .candidate-card { animation-delay: 180ms; }
+#cards > :nth-child(4) .candidate-card { animation-delay: 270ms; }
+#cards > :nth-child(5) .candidate-card { animation-delay: 360ms; }
+#cards > :nth-child(6) .candidate-card { animation-delay: 450ms; }
 
 /* ──────────────────────
    Forms

@@ -32,6 +32,27 @@
     </div>
 </div>
 
+<div class="card mb-4">
+    <div class="card-body p-4">
+        <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+            <div>
+                <span class="overline">LinkedIn profile scraper</span>
+                <p class="small mb-0 mt-1" style="color:var(--sand)">
+                    Paste public LinkedIn <code>/in/</code> profile URLs from LinkedIn Search. The app will fetch public metadata only, then rank and dedupe them inside this search.
+                </p>
+            </div>
+        </div>
+        <form id="import-form" method="post" action="{{ url_for('import_linkedin_profiles', search_id=search.id) }}">
+            <textarea id="profile-urls" name="profile_urls" rows="3" class="form-control" placeholder="https://www.linkedin.com/in/example-profile&#10;https://www.linkedin.com/in/another-profile"></textarea>
+            <div class="d-flex justify-content-end mt-3">
+                <button id="import-btn" type="submit" class="btn btn-outline-primary btn-sm">
+                    <i class="bi bi-linkedin"></i> Scrape pasted profiles
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <div class="progress mb-4 progress-thin">
     <div id="progress-bar" class="progress-bar progress-bar-striped progress-bar-animated" style="width:5%"></div>
 </div>
@@ -60,31 +81,51 @@ const statusDot   = document.getElementById('status-dot');
 const statusDetail= document.getElementById('status-detail');
 const progressBar = document.getElementById('progress-bar');
 const emptyState  = document.getElementById('empty-state');
+const moreForm    = document.getElementById('more-form');
 const moreBtn     = document.getElementById('more-btn');
+const importForm  = document.getElementById('import-form');
+const importBtn   = document.getElementById('import-btn');
+const profileUrls = document.getElementById('profile-urls');
 
 function escape(s) {
     return (s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
-function renderCard(c, delay) {
+function clampScore(v) {
+    const n = Number(v);
+    if (!Number.isFinite(n)) return 0;
+    return Math.max(0, Math.min(100, Math.round(n)));
+}
+
+function safeUrl(u) {
+    // Only allow http(s) URLs for the "Open profile" link, so a malformed
+    // record can't render a javascript: link in the DOM.
+    if (typeof u !== 'string') return '#';
+    return /^https?:\/\//i.test(u) ? u : '#';
+}
+
+function renderCard(c) {
+    const score = clampScore(c.fit_score);
+    const cid = Number(c.id) || 0;
     const langs = (c.languages_detected || '').split(',').map(s => s.trim()).filter(Boolean);
     const tags  = (c.tags || '').split(',').map(s => s.trim()).filter(Boolean);
-    const delayStyle = `animation-delay:${delay}ms`;
+    const name  = escape(c.name || '') || 'LinkedIn profile';
+    const profileHref = safeUrl(c.profile_url);
     return `
-    <div class="col-md-6 col-xl-4" data-cid="${c.id}">
-      <div class="card h-100 candidate-card" style="${delayStyle}">
+    <div class="col-md-6 col-xl-4" data-cid="${cid}" data-score="${score}">
+      <div class="card h-100 candidate-card">
         <div class="card-body p-4">
           <div class="d-flex justify-content-between align-items-start mb-3">
             <div style="min-width:0;flex:1">
               <h5 class="card-title mb-0" style="font-size:.97rem;font-weight:700;letter-spacing:-.2px">
-                <a href="/candidate/${c.id}" class="text-decoration-none" style="color:var(--ink)">${escape(c.name) || 'LinkedIn profile'}</a>
+                <a href="/candidate/${cid}" class="text-decoration-none" style="color:var(--ink)">${name}</a>
               </h5>
               <div class="mt-1" style="font-size:.8rem;color:var(--sand);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escape(c.headline || '')}</div>
             </div>
             <div class="score-wrap ms-3" style="flex-shrink:0">
-              <div class="score-num">${c.fit_score}</div>
+              <div class="score-num">${score}</div>
               <div class="score-bar-track">
-                <div class="score-bar-fill" style="width:${c.fit_score}%"></div>
+                <div class="score-bar-fill" style="width:${score}%"></div>
               </div>
             </div>
           </div>
@@ -97,10 +138,10 @@ function renderCard(c, delay) {
           <div class="mb-3">${tags.map(t => `<span class="chip chip-sm">${escape(t)}</span>`).join('')}</div>
           ${c.contact_hints ? `<div class="mb-3" style="font-size:.78rem;color:var(--sand);font-family:var(--font-mono)"><i class="bi bi-envelope"></i> ${escape(c.contact_hints)}</div>` : ''}
           <div class="d-flex justify-content-between align-items-center pt-2" style="border-top:1px solid var(--border)">
-            <a href="${escape(c.profile_url)}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary">
+            <a href="${escape(profileHref)}" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-outline-primary">
               <i class="bi bi-linkedin"></i> Open profile
             </a>
-            <form method="post" action="/candidate/${c.id}/save" class="m-0">
+            <form method="post" action="/candidate/${cid}/save" class="m-0">
               <button class="btn btn-sm ${c.saved ? 'btn-warning' : 'btn-outline-secondary'}">
                 <i class="bi bi-bookmark${c.saved ? '-fill' : ''}"></i> ${c.saved ? 'Saved' : 'Save'}
               </button>
@@ -111,15 +152,118 @@ function renderCard(c, delay) {
     </div>`;
 }
 
+function createCardElement(c) {
+    const template = document.createElement('template');
+    template.innerHTML = renderCard(c).trim();
+    return template.content.firstElementChild;
+}
+
+const REVEAL_INTERVAL_MS = 380;
+const pendingIds = new Set();
+const revealQueue = [];
+let revealTimer = null;
+
+function insertSorted(node) {
+    const score = parseInt(node.dataset.score || '0', 10);
+    for (const child of cardsEl.children) {
+        const childScore = parseInt(child.dataset.score || '0', 10);
+        if (score > childScore) {
+            cardsEl.insertBefore(node, child);
+            return;
+        }
+    }
+    cardsEl.appendChild(node);
+}
+
+function startReveal() {
+    if (revealTimer) return;
+    const tickReveal = () => {
+        const c = revealQueue.shift();
+        if (!c) {
+            revealTimer = null;
+            return;
+        }
+        pendingIds.delete(String(c.id));
+        if (!cardsEl.querySelector(`[data-cid="${c.id}"]`)) {
+            insertSorted(createCardElement(c));
+        }
+        revealTimer = setTimeout(tickReveal, REVEAL_INTERVAL_MS);
+    };
+    revealTimer = setTimeout(tickReveal, 0);
+}
+
+function syncCards(data) {
+    const existing = new Map(
+        Array.from(cardsEl.children).map(node => [String(node.dataset.cid), node])
+    );
+    const desiredIds = new Set(data.map(c => String(c.id)));
+
+    for (const [id, node] of existing) {
+        if (!desiredIds.has(id) && !pendingIds.has(id)) {
+            node.remove();
+            existing.delete(id);
+        }
+    }
+
+    // Re-sort already-rendered nodes to match latest fit_score order.
+    let cursor = cardsEl.firstElementChild;
+    for (const c of data) {
+        const node = existing.get(String(c.id));
+        if (!node) continue;
+        const newScore = String(c.fit_score || 0);
+        if (node.dataset.score !== newScore) node.dataset.score = newScore;
+        if (node !== cursor) cardsEl.insertBefore(node, cursor);
+        cursor = node.nextElementSibling;
+    }
+
+    // Queue any genuinely new candidates for staggered reveal.
+    let queuedAny = false;
+    for (const c of data) {
+        const id = String(c.id);
+        if (existing.has(id) || pendingIds.has(id)) continue;
+        pendingIds.add(id);
+        revealQueue.push(c);
+        queuedAny = true;
+    }
+    if (queuedAny) startReveal();
+}
+
 let lastCount = -1;
+let lastBatch = null;
+let isPolling = false;
+let pollFailures = 0;
+let pollTimer = null;
+const MAX_POLL_FAILURES = 8;
+const POLL_BASE_MS = 800;
+
+async function fetchJson(url) {
+    const r = await fetch(url, {credentials: 'same-origin'});
+    if (r.status === 401 || r.status === 403) {
+        // Session expired or revoked — punt to login.
+        window.location.href = '/login';
+        throw new Error('unauthorized');
+    }
+    if (!r.ok) {
+        throw new Error('HTTP ' + r.status);
+    }
+    return r.json();
+}
+
+function scheduleNextTick(delay) {
+    if (pollTimer) clearTimeout(pollTimer);
+    pollTimer = setTimeout(tick, delay);
+}
 
 async function tick() {
+    if (isPolling) return;
+    isPolling = true;
     try {
-        const stat = await (await fetch(`/api/status/${SEARCH_ID}`)).json();
-        const total = stat.total || 0;
-        const prog  = stat.progress || 0;
+        const stat = await fetchJson(`/api/status/${SEARCH_ID}`);
+        pollFailures = 0;
+        const total = Number(stat.total) || 0;
+        const prog  = Number(stat.progress) || 0;
         const pct   = total > 0
-            ? Math.max(5, Math.round(100 * prog / total))
+            ? Math.max(5, Math.min(100, Math.round(100 * prog / total)))
             : (stat.status === 'done' ? 100 : 10);
 
         progressBar.style.width = pct + '%';
@@ -127,35 +271,151 @@ async function tick() {
         const labels = {
             queued:    'Queued',
             searching: 'Searching public profiles…',
-            analyzing: 'Ranking with Gemini…',
+            analyzing: 'Ranking candidates…',
             done:      'Complete',
             error:     'Error'
         };
         const isRunning = ['queued', 'searching', 'analyzing'].includes(stat.status);
         moreBtn.disabled = isRunning;
+        importBtn.disabled = isRunning;
         moreBtn.innerHTML = isRunning
             ? '<span class="spinner-border spinner-border-sm me-1"></span> Search running'
             : '<i class="bi bi-plus-circle"></i> Find more candidates';
-        statusText.textContent = labels[stat.status] || stat.status;
+        importBtn.innerHTML = isRunning
+            ? '<span class="spinner-border spinner-border-sm me-1"></span> Search running'
+            : '<i class="bi bi-linkedin"></i> Scrape pasted profiles';
+        statusText.textContent = labels[stat.status] || stat.status || '—';
         statusDetail.textContent = stat.message || '';
 
         if (stat.status === 'done') {
             progressBar.classList.remove('progress-bar-animated', 'progress-bar-striped');
             statusDot.classList.remove('dot-amber');
             statusDot.classList.add('dot-green');
+        } else if (stat.status === 'error') {
+            progressBar.classList.remove('progress-bar-animated', 'progress-bar-striped');
+            statusDot.classList.remove('dot-green');
+            statusDot.classList.add('dot-amber');
         }
 
-        if (stat.candidates_so_far !== lastCount) {
-            const data = await (await fetch(`/api/candidates/${SEARCH_ID}`)).json();
-            cardsEl.innerHTML = data.map((c, i) => renderCard(c, i * 60)).join('');
-            lastCount = stat.candidates_so_far;
-            emptyState.classList.toggle('d-none', !(stat.status === 'done' && data.length === 0));
+        if (stat.active_batch !== lastBatch || stat.candidates_so_far !== lastCount) {
+            try {
+                const data = await fetchJson(`/api/candidates/${SEARCH_ID}`);
+                if (Array.isArray(data)) {
+                    syncCards(data);
+                    lastCount = stat.candidates_so_far;
+                    lastBatch = stat.active_batch;
+                    const stillRevealing = revealTimer !== null || revealQueue.length > 0;
+                    emptyState.classList.toggle(
+                        'd-none',
+                        !(stat.status === 'done' && data.length === 0 && !stillRevealing)
+                    );
+                }
+            } catch (e) {
+                // Candidate refresh failed — keep last known view, retry on next tick.
+            }
         }
 
-        if (stat.status === 'done' || stat.status === 'error') return;
-    } catch (e) { /* keep polling */ }
-    setTimeout(tick, 1500);
+        if ((stat.status === 'done' || stat.status === 'error')
+            && revealTimer === null && revealQueue.length === 0) {
+            isPolling = false;
+            return;
+        }
+    } catch (e) {
+        pollFailures += 1;
+        if (pollFailures >= MAX_POLL_FAILURES) {
+            statusText.textContent = 'Disconnected';
+            statusDetail.textContent = 'Lost contact with the server. Reload the page to resume.';
+            isPolling = false;
+            return;
+        }
+    }
+    isPolling = false;
+    // Exponential backoff on repeated failures, capped at ~6s.
+    const backoff = Math.min(POLL_BASE_MS * (1 + pollFailures), 6000);
+    scheduleNextTick(backoff);
 }
+
+moreForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    moreBtn.disabled = true;
+    moreBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Search running';
+    statusDot.classList.remove('dot-green');
+    statusDot.classList.add('dot-amber');
+    progressBar.classList.add('progress-bar-animated', 'progress-bar-striped');
+    progressBar.style.width = '10%';
+    statusText.textContent = 'Queued';
+    statusDetail.textContent = 'Searching deeper...';
+
+    try {
+        const response = await fetch(moreForm.action, {
+            method: 'POST',
+            headers: {Accept: 'application/json'},
+        });
+        if (!response.ok) {
+            const data = await response.json().catch(() => ({}));
+            statusText.textContent = 'Error';
+            statusDetail.textContent = data.message || 'Could not start another search.';
+            moreBtn.disabled = false;
+            moreBtn.innerHTML = '<i class="bi bi-plus-circle"></i> Find more candidates';
+            importBtn.disabled = false;
+            importBtn.innerHTML = '<i class="bi bi-linkedin"></i> Scrape pasted profiles';
+            return;
+        }
+        tick();
+    } catch (e) {
+        statusText.textContent = 'Error';
+        statusDetail.textContent = 'Could not start another search.';
+        moreBtn.disabled = false;
+        moreBtn.innerHTML = '<i class="bi bi-plus-circle"></i> Find more candidates';
+        importBtn.disabled = false;
+        importBtn.innerHTML = '<i class="bi bi-linkedin"></i> Scrape pasted profiles';
+    }
+});
+
+importForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (!profileUrls.value.trim()) {
+        statusText.textContent = 'Error';
+        statusDetail.textContent = 'Paste at least one LinkedIn /in/ profile URL.';
+        return;
+    }
+    importBtn.disabled = true;
+    moreBtn.disabled = true;
+    importBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Scraping';
+    statusDot.classList.remove('dot-green');
+    statusDot.classList.add('dot-amber');
+    progressBar.classList.add('progress-bar-animated', 'progress-bar-striped');
+    progressBar.style.width = '10%';
+    statusText.textContent = 'Queued';
+    statusDetail.textContent = 'Scraping pasted LinkedIn profiles...';
+
+    try {
+        const body = new FormData(importForm);
+        const response = await fetch(importForm.action, {
+            method: 'POST',
+            headers: {Accept: 'application/json'},
+            body,
+        });
+        const data = await response.json().catch(() => ({}));
+        if (!response.ok) {
+            statusText.textContent = 'Error';
+            statusDetail.textContent = data.message || 'Could not start LinkedIn profile import.';
+            importBtn.disabled = false;
+            moreBtn.disabled = false;
+            importBtn.innerHTML = '<i class="bi bi-linkedin"></i> Scrape pasted profiles';
+            return;
+        }
+        profileUrls.value = '';
+        tick();
+    } catch (e) {
+        statusText.textContent = 'Error';
+        statusDetail.textContent = 'Could not start LinkedIn profile import.';
+        importBtn.disabled = false;
+        moreBtn.disabled = false;
+        importBtn.innerHTML = '<i class="bi bi-linkedin"></i> Scrape pasted profiles';
+    }
+});
+
 tick();
 </script>
 {% endblock %}

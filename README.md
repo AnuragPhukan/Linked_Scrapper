@@ -82,7 +82,8 @@ Because the engine is already scoped to `linkedin.com`, the `site:linkedin.com/i
 | `ANTHROPIC_MODEL` | Claude model | `claude-haiku-4-5-20251001` |
 | `SEARCH_PROVIDER` | `duckduckgo`, `google`, or `serpapi` | `duckduckgo` |
 | `SERPAPI_KEY` | Required for `serpapi` | — |
-| `MAX_RESULTS_PER_SEARCH` | Candidates per search | `20` |
+| `MAX_RESULTS_PER_SEARCH` | Visible candidates analyzed per search batch | `20` |
+| `DUCKDUCKGO_SEARCH_DEPTH` | Raw DuckDuckGo results to inspect when finding more | `250` |
 
 ## Project layout
 

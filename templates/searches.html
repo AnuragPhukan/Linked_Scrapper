@@ -36,7 +36,7 @@
                     <td style="font-family:var(--font-mono);font-size:.78rem;color:var(--sand)">{{ s.languages or '—' }}</td>
                     <td style="font-family:var(--font-mono);font-size:.78rem;color:var(--sand)">{{ s.location or '—' }}</td>
                     <td style="font-family:var(--font-mono);font-size:.78rem;color:var(--sand)">{{ s.skills or '—' }}</td>
-                    <td style="font-family:var(--font-mono);font-size:.85rem;font-weight:600">{{ s.candidates|length }}</td>
+                    <td style="font-family:var(--font-mono);font-size:.85rem;font-weight:600">{{ counts.get(s.id, 0) }}</td>
                     <td style="font-family:var(--font-mono);font-size:.75rem;color:var(--sand-light)">{{ s.created_at|fmtdate }}</td>
                     <td>
                         <form method="post" action="{{ url_for('delete_search', search_id=s.id) }}" class="m-0"
