@@ -1,0 +1,128 @@
+{% extends "base.html" %}
+{% block title %}Find candidates · LinkScrapper{% endblock %}
+{% block content %}
+
+<section class="hero">
+    <div class="row align-items-center g-5">
+        <div class="col-lg-7">
+            <span class="overline">AI-powered candidate sourcing</span>
+            <h1 class="mb-3">Recruit from <em>public profiles</em><br>at machine speed</h1>
+            <p class="lead mb-4">
+                Describe the role. We X-ray search public LinkedIn profiles,
+                then Gemini ranks every candidate on fit, language, and seniority — live.
+            </p>
+            <div class="d-flex gap-2 flex-wrap">
+                <span class="chip"><i class="bi bi-translate"></i> Japanese-first</span>
+                <span class="chip"><i class="bi bi-shield-check"></i> No LinkedIn login</span>
+                <span class="chip"><i class="bi bi-cpu"></i> Gemini-ranked</span>
+                <span class="chip"><i class="bi bi-bookmark"></i> Save &amp; follow up</span>
+            </div>
+        </div>
+        <div class="col-lg-5">
+            <div class="hero-card">
+                <div class="d-flex align-items-center gap-2 mb-2">
+                    <span class="dot dot-green"></span>
+                    <span class="overline mb-0" style="display:inline">Live search</span>
+                </div>
+                <p class="small mb-0" style="color:var(--sand)">
+                    Searches run in the background. Watch candidates stream in on the next page,
+                    ranked in real time by Gemini.
+                </p>
+            </div>
+        </div>
+    </div>
+</section>
+
+<div class="row g-4">
+    <div class="col-lg-8">
+        <div class="card">
+            <div class="card-body p-4 p-md-5">
+                <span class="overline">New candidate search</span>
+                <form method="post" action="{{ url_for('search') }}" class="row g-4 mt-1">
+                    <div class="col-12">
+                        <label class="form-label">Role / job title <span style="color:var(--terracotta)">*</span></label>
+                        <input name="role" required class="form-control form-control-lg" placeholder="e.g. Senior Backend Engineer">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Languages spoken</label>
+                        <input name="languages" class="form-control" value="Japanese" placeholder="Japanese, English">
+                        <div class="form-text">Comma-separated. Defaults to Japanese.</div>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Location</label>
+                        <input name="location" class="form-control" placeholder="Tokyo, Japan">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label">Skills / keywords</label>
+                        <input name="skills" class="form-control" placeholder="Python, AWS, Kubernetes">
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Seniority</label>
+                        <select name="seniority" class="form-select">
+                            <option value="">Any</option>
+                            <option>Junior</option>
+                            <option>Mid</option>
+                            <option selected>Senior</option>
+                            <option>Lead</option>
+                            <option>Manager</option>
+                            <option>Director</option>
+                        </select>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">Nationality</label>
+                        <input name="nationality" class="form-control" placeholder="Optional">
+                    </div>
+                    <div class="col-12 d-flex justify-content-end gap-2 pt-2">
+                        <button type="reset" class="btn btn-outline-secondary">Reset</button>
+                        <button type="submit" class="btn btn-primary px-4">
+                            Find candidates →
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card mb-3">
+            <div class="card-body p-4">
+                <span class="overline">Recent searches</span>
+                {% if recent %}
+                    <div class="list-group list-group-flush mt-2">
+                    {% for s in recent %}
+                        <a href="{{ url_for('results', search_id=s.id) }}" class="list-group-item list-group-item-action px-0">
+                            <div class="d-flex justify-content-between align-items-start">
+                                <div>
+                                    <div class="fw-semibold" style="font-size:.93rem">{{ s.role }}</div>
+                                    <div class="small mt-1" style="color:var(--sand-light);font-family:var(--font-mono);font-size:.7rem">
+                                        {% if s.languages %}{{ s.languages }}{% endif %}
+                                        {% if s.location %} · {{ s.location }}{% endif %}
+                                    </div>
+                                </div>
+                                <span class="small" style="color:var(--sand-light);font-family:var(--font-mono);font-size:.7rem;flex-shrink:0;margin-left:.5rem">{{ s.created_at|fmtdate }}</span>
+                            </div>
+                        </a>
+                    {% endfor %}
+                    </div>
+                {% else %}
+                    <p class="small mb-0 mt-2" style="color:var(--sand-light)">Your previous searches will appear here.</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-body p-4">
+                <span class="overline">Search playbook</span>
+                <ul class="small mb-0 ps-3 mt-2" style="color:var(--sand);line-height:1.75">
+                    <li>Start broad, then add seniority, city, and language filters.</li>
+                    <li>Use 2–4 core skills instead of a long keyword list.</li>
+                    <li>For Japanese talent, combine Japanese, English, and Tokyo.</li>
+                    <li>Open high-fit profiles first, then save the shortlist.</li>
+                    <li>Add notes for outreach status, referrals, and follow-ups.</li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}

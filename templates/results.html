@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+{% block title %}Results · {{ search.role }}{% endblock %}
+{% block content %}
+
+<div class="results-header">
+    <div class="d-flex flex-wrap justify-content-between align-items-end gap-3">
+        <div>
+            <a href="{{ url_for('index') }}" class="text-decoration-none small" style="color:var(--sand);font-family:var(--font-mono);font-size:.75rem">
+                ← New search
+            </a>
+            <h1 class="mb-1 mt-2">{{ search.role }}</h1>
+            <div class="results-meta d-flex flex-wrap gap-3 mt-1">
+                {% if search.languages %}<span><i class="bi bi-translate"></i> {{ search.languages }}</span>{% endif %}
+                {% if search.location %}<span><i class="bi bi-geo-alt"></i> {{ search.location }}</span>{% endif %}
+                {% if search.seniority %}<span><i class="bi bi-bar-chart"></i> {{ search.seniority }}</span>{% endif %}
+                {% if search.skills %}<span><i class="bi bi-tags"></i> {{ search.skills }}</span>{% endif %}
+                {% if search.nationality %}<span><i class="bi bi-flag"></i> {{ search.nationality }}</span>{% endif %}
+            </div>
+        </div>
+        <div class="text-end">
+            <div id="status-pill" class="status-pill">
+                <span class="dot dot-amber" id="status-dot"></span>
+                <span id="status-text">Starting…</span>
+            </div>
+            <div class="mt-1" style="font-family:var(--font-mono);font-size:.7rem;color:var(--sand-light)" id="status-detail">&nbsp;</div>
+            <form id="more-form" method="post" action="{{ url_for('more_candidates', search_id=search.id) }}" class="mt-2">
+                <button id="more-btn" class="btn btn-sm btn-outline-primary" type="submit">
+                    <i class="bi bi-plus-circle"></i> Find more candidates
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="progress mb-4 progress-thin">
+    <div id="progress-bar" class="progress-bar progress-bar-striped progress-bar-animated" style="width:5%"></div>
+</div>
+
+<div id="empty-state" class="d-none">
+    <div class="empty-state-wrap">
+        <div style="font-size:2rem;margin-bottom:.75rem">∅</div>
+        <p class="mb-0" style="color:var(--sand)">No matches found. The search may still be running, or constraints may be too narrow.</p>
+    </div>
+</div>
+
+<div id="cards" class="row g-3">
+    {% for c in candidates %}
+        {% include "_candidate_card.html" %}
+    {% endfor %}
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+const SEARCH_ID = {{ search.id }};
+const cardsEl    = document.getElementById('cards');
+const statusText  = document.getElementById('status-text');
+const statusDot   = document.getElementById('status-dot');
+const statusDetail= document.getElementById('status-detail');
+const progressBar = document.getElementById('progress-bar');
+const emptyState  = document.getElementById('empty-state');
+const moreBtn     = document.getElementById('more-btn');
+
+function escape(s) {
+    return (s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function renderCard(c, delay) {
+    const langs = (c.languages_detected || '').split(',').map(s => s.trim()).filter(Boolean);
+    const tags  = (c.tags || '').split(',').map(s => s.trim()).filter(Boolean);
+    const delayStyle = `animation-delay:${delay}ms`;
+    return `
+    <div class="col-md-6 col-xl-4" data-cid="${c.id}">
+      <div class="card h-100 candidate-card" style="${delayStyle}">
+        <div class="card-body p-4">
+          <div class="d-flex justify-content-between align-items-start mb-3">
+            <div style="min-width:0;flex:1">
+              <h5 class="card-title mb-0" style="font-size:.97rem;font-weight:700;letter-spacing:-.2px">
+                <a href="/candidate/${c.id}" class="text-decoration-none" style="color:var(--ink)">${escape(c.name) || 'LinkedIn profile'}</a>
+              </h5>
+              <div class="mt-1" style="font-size:.8rem;color:var(--sand);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${escape(c.headline || '')}</div>
+            </div>
+            <div class="score-wrap ms-3" style="flex-shrink:0">
+              <div class="score-num">${c.fit_score}</div>
+              <div class="score-bar-track">
+                <div class="score-bar-fill" style="width:${c.fit_score}%"></div>
+              </div>
+            </div>
+          </div>
+          <div class="mb-2" style="font-size:.78rem;color:var(--sand-light);font-family:var(--font-mono)">
+            ${c.location ? `<i class="bi bi-geo-alt"></i> ${escape(c.location)}` : ''}
+            ${c.likely_employer ? ` · <i class="bi bi-building"></i> ${escape(c.likely_employer)}` : ''}
+          </div>
+          <p class="mb-3" style="font-size:.83rem;color:var(--sand);line-height:1.55">${escape(c.fit_reasoning || '')}</p>
+          <div class="mb-2">${langs.map(l => `<span class="chip chip-sm chip-lang">${escape(l)}</span>`).join('')}</div>
+          <div class="mb-3">${tags.map(t => `<span class="chip chip-sm">${escape(t)}</span>`).join('')}</div>
+          ${c.contact_hints ? `<div class="mb-3" style="font-size:.78rem;color:var(--sand);font-family:var(--font-mono)"><i class="bi bi-envelope"></i> ${escape(c.contact_hints)}</div>` : ''}
+          <div class="d-flex justify-content-between align-items-center pt-2" style="border-top:1px solid var(--border)">
+            <a href="${escape(c.profile_url)}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary">
+              <i class="bi bi-linkedin"></i> Open profile
+            </a>
+            <form method="post" action="/candidate/${c.id}/save" class="m-0">
+              <button class="btn btn-sm ${c.saved ? 'btn-warning' : 'btn-outline-secondary'}">
+                <i class="bi bi-bookmark${c.saved ? '-fill' : ''}"></i> ${c.saved ? 'Saved' : 'Save'}
+              </button>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>`;
+}
+
+let lastCount = -1;
+
+async function tick() {
+    try {
+        const stat = await (await fetch(`/api/status/${SEARCH_ID}`)).json();
+        const total = stat.total || 0;
+        const prog  = stat.progress || 0;
+        const pct   = total > 0
+            ? Math.max(5, Math.round(100 * prog / total))
+            : (stat.status === 'done' ? 100 : 10);
+
+        progressBar.style.width = pct + '%';
+
+        const labels = {
+            queued:    'Queued',
+            searching: 'Searching public profiles…',
+            analyzing: 'Ranking with Gemini…',
+            done:      'Complete',
+            error:     'Error'
+        };
+        const isRunning = ['queued', 'searching', 'analyzing'].includes(stat.status);
+        moreBtn.disabled = isRunning;
+        moreBtn.innerHTML = isRunning
+            ? '<span class="spinner-border spinner-border-sm me-1"></span> Search running'
+            : '<i class="bi bi-plus-circle"></i> Find more candidates';
+        statusText.textContent = labels[stat.status] || stat.status;
+        statusDetail.textContent = stat.message || '';
+
+        if (stat.status === 'done') {
+            progressBar.classList.remove('progress-bar-animated', 'progress-bar-striped');
+            statusDot.classList.remove('dot-amber');
+            statusDot.classList.add('dot-green');
+        }
+
+        if (stat.candidates_so_far !== lastCount) {
+            const data = await (await fetch(`/api/candidates/${SEARCH_ID}`)).json();
+            cardsEl.innerHTML = data.map((c, i) => renderCard(c, i * 60)).join('');
+            lastCount = stat.candidates_so_far;
+            emptyState.classList.toggle('d-none', !(stat.status === 'done' && data.length === 0));
+        }
+
+        if (stat.status === 'done' || stat.status === 'error') return;
+    } catch (e) { /* keep polling */ }
+    setTimeout(tick, 1500);
+}
+tick();
+</script>
+{% endblock %}

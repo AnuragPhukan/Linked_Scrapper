@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Shortlist · LinkScrapper{% endblock %}
+{% block content %}
+
+<div class="shortlist-header d-flex align-items-end justify-content-between">
+    <div>
+        <span class="overline">Saved candidates</span>
+        <h1>Your shortlist</h1>
+    </div>
+    {% if candidates %}
+        <div class="d-flex flex-wrap gap-2 justify-content-end align-items-center">
+            <a href="{{ url_for('download_saved') }}" class="btn btn-sm btn-primary">
+                <i class="bi bi-download"></i> Download Excel
+            </a>
+            <div style="font-family:var(--font-mono);font-size:.78rem;color:var(--sand-light)">
+                {{ candidates|length }} candidate{{ 's' if candidates|length != 1 else '' }}
+            </div>
+        </div>
+    {% endif %}
+</div>
+
+{% if categories %}
+    <div class="d-flex flex-wrap gap-2 mb-4">
+        <a href="{{ url_for('saved') }}" class="chip {{ 'chip-filled' if not selected_category else '' }}">All</a>
+        {% for category in categories %}
+            <a href="{{ url_for('saved', category=category) }}" class="chip {{ 'chip-filled' if selected_category == category else '' }}">
+                {{ category }}
+            </a>
+        {% endfor %}
+    </div>
+{% endif %}
+
+{% if candidates %}
+    {% for category, group in grouped.items() %}
+        <div class="d-flex justify-content-between align-items-end mb-2 mt-4">
+            <div>
+                <span class="overline">Category</span>
+                <h2 class="mb-0" style="font-size:1.25rem">{{ category }}</h2>
+            </div>
+            <div style="font-family:var(--font-mono);font-size:.75rem;color:var(--sand-light)">
+                {{ group|length }} profile{{ 's' if group|length != 1 else '' }}
+            </div>
+        </div>
+        <div class="row g-3">
+            {% for c in group %}
+                {% include "_candidate_card.html" %}
+            {% endfor %}
+        </div>
+    {% endfor %}
+{% else %}
+    <div class="empty-state-wrap">
+        <div style="font-size:2.5rem;margin-bottom:1rem;color:var(--border-strong)">♡</div>
+        <p class="mb-2 fw-semibold">{{ 'No candidates in this category.' if selected_category else 'No saved candidates yet.' }}</p>
+        <p class="small mb-0" style="color:var(--sand)">
+            Open any candidate and click <strong>Save</strong> to pin them here.
+        </p>
+    </div>
+{% endif %}
+
+{% endblock %}

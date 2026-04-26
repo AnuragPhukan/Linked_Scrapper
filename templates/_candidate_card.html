@@ -1,0 +1,80 @@
+{% set color = 'success' %}
+<div class="col-md-6 col-xl-4" data-cid="{{ c.id }}">
+  <div class="card h-100 candidate-card">
+    <div class="card-body p-4">
+
+      <!-- Header: name + score -->
+      <div class="d-flex justify-content-between align-items-start mb-3">
+        <div style="min-width:0;flex:1">
+          <h5 class="card-title mb-0" style="font-size:.97rem;font-weight:700;letter-spacing:-.2px">
+            <a href="{{ url_for('candidate', cid=c.id) }}" class="text-decoration-none" style="color:var(--ink)">
+              {{ c.name or 'LinkedIn profile' }}
+            </a>
+          </h5>
+          <div class="mt-1" style="font-size:.8rem;color:var(--sand);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ c.headline }}</div>
+        </div>
+        <div class="score-wrap ms-3" style="flex-shrink:0">
+          <div class="score-num">{{ c.fit_score }}</div>
+          <div class="score-bar-track">
+            <div class="score-bar-fill" style="width:{{ c.fit_score }}%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Location / employer -->
+      <div class="mb-2" style="font-size:.78rem;color:var(--sand-light);font-family:var(--font-mono)">
+        {% if c.location %}<i class="bi bi-geo-alt"></i> {{ c.location }}{% endif %}
+        {% if c.likely_employer %} · <i class="bi bi-building"></i> {{ c.likely_employer }}{% endif %}
+      </div>
+
+      <!-- Reasoning -->
+      <p class="mb-3" style="font-size:.83rem;color:var(--sand);line-height:1.55">{{ c.fit_reasoning }}</p>
+
+      <!-- Languages -->
+      <div class="mb-2">
+        {% for l in (c.languages_detected or '').split(',') if l.strip() %}
+          <span class="chip chip-sm chip-lang">{{ l.strip() }}</span>
+        {% endfor %}
+      </div>
+
+      <!-- Tags -->
+      <div class="mb-3">
+        {% for t in (c.tags or '').split(',') if t.strip() %}
+          <span class="chip chip-sm">{{ t.strip() }}</span>
+        {% endfor %}
+      </div>
+
+      <!-- Contact hint -->
+      {% if c.contact_hints %}
+        <div class="mb-3" style="font-size:.78rem;color:var(--sand);font-family:var(--font-mono)">
+          <i class="bi bi-envelope"></i> {{ c.contact_hints }}
+        </div>
+      {% endif %}
+
+      {% if c.saved %}
+        <form method="post" action="{{ url_for('update_category', cid=c.id) }}" class="mb-3">
+          <label class="form-label">Category</label>
+          <div class="d-flex gap-2">
+            <input name="category" class="form-control form-control-sm" value="{{ c.category or 'General' }}" placeholder="General">
+            <button class="btn btn-sm btn-outline-secondary" title="Update category">
+              <i class="bi bi-check2"></i>
+            </button>
+          </div>
+        </form>
+      {% endif %}
+
+      <!-- Actions -->
+      <div class="d-flex justify-content-between align-items-center pt-2" style="border-top:1px solid var(--border)">
+        <a href="{{ c.profile_url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary">
+          <i class="bi bi-linkedin"></i> Open profile
+        </a>
+        <form method="post" action="{{ url_for('save_candidate', cid=c.id) }}" class="m-0">
+          <button class="btn btn-sm {{ 'btn-warning' if c.saved else 'btn-outline-secondary' }}">
+            <i class="bi bi-bookmark{{ '-fill' if c.saved else '' }}"></i> {{ 'Saved' if c.saved else 'Save' }}
+          </button>
+        </form>
+      </div>
+
+    </div>
+  </div>
+</div>
